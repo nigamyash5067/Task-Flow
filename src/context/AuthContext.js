@@ -32,13 +32,21 @@ export const AuthProvider = ({ children }) => {
     return await signInWithGoogle(idToken);
   };
 
+  const continueAsGuest = () => {
+    setUser({ uid: 'guest_local', isGuest: true, displayName: 'Guest', email: null });
+  };
+
   const logout = async () => {
+    if (user?.isGuest) {
+      setUser(null);
+      return;
+    }
     await logOut();
     try { await GoogleSignin.signOut(); } catch {}
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, register, login, loginWithGoogle, logout }}>
+    <AuthContext.Provider value={{ user, loading, register, login, loginWithGoogle, logout, continueAsGuest }}>
       {children}
     </AuthContext.Provider>
   );

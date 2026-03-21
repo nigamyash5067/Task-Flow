@@ -8,26 +8,47 @@ import {
   Alert,
   RefreshControl,
   StatusBar,
+  ScrollView,
+  Modal,
+  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
-import { subscribeToTasks, toggleTaskComplete, deleteTask } from '../../services/taskService';
 import TaskCard from '../../components/TaskCard';
 import EmptyState from '../../components/EmptyState';
 import useAppUpdates from '../../hooks/useAppUpdates';
+import useTaskService from '../../hooks/useTaskService';
+import { getCategories, addCategory, removeCategory } from '../../services/categoryService';
 import { SPACING, FONTS, DISPLAY_VERSION } from '../../utils/constants';
 
-const FILTERS = ['All', 'Active', 'Completed'];
+const SMART_FILTERS = ['All', 'Pinned', 'Today', 'Upcoming', 'Active', 'Completed'];
+
+const isTaskToday = (dueDate) => {
+  const d = new Date(dueDate);
+  const now = new Date();
+  return d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+};
+
+const isTaskUpcoming = (dueDate) => {
+  const d = new Date(dueDate);
+  const startOfTomorrow = new Date();
+  startOfTomorrow.setHours(24, 0, 0, 0);
+  return d >= startOfTomorrow;
+};
 
 const HomeScreen = ({ navigation }) => {
   const { user, logout } = useAuth();
   const { colors, isDark, toggleTheme } = useTheme();
+  const { subscribeToTasks, toggleTaskComplete, deleteTask, toggleTaskPin } = useTaskService();
   const [tasks, setTasks] = useState([]);
   const [filter, setFilter] = useState('All');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [categories, setCategories] = useState([]);
+  const [showCategoryModal, setShowCategoryModal] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
 
   useAppUpdates();
 
@@ -40,10 +61,20 @@ const HomeScreen = ({ navigation }) => {
     return unsubscribe;
   }, [user]);
 
+  useEffect(() => {
+    getCategories().then(setCategories);
+  }, []);
+
   const filteredTasks = useMemo(() => {
-    if (filter === 'Active') return tasks.filter((t) => !t.completed);
-    if (filter === 'Completed') return tasks.filter((t) => t.completed);
-    return tasks;
+    let base = tasks;
+    if (filter === 'Pinned') base = tasks.filter((t) => t.pinned);
+    else if (filter === 'Today') base = tasks.filter((t) => t.dueDate && isTaskToday(t.dueDate) && !t.completed);
+    else if (filter === 'Upcoming') base = tasks.filter((t) => t.dueDate && isTaskUpcoming(t.dueDate) && !t.completed);
+    else if (filter === 'Active') base = tasks.filter((t) => !t.completed);
+    else if (filter === 'Completed') base = tasks.filter((t) => t.completed);
+    else if (filter !== 'All') base = tasks.filter((t) => t.category === filter);
+    // Pinned tasks always float to top
+    return [...base].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
   }, [tasks, filter]);
 
   const stats = useMemo(() => ({
@@ -90,9 +121,43 @@ const HomeScreen = ({ navigation }) => {
   );
 
   const handleLogout = () => {
-    Alert.alert('Logout', 'Are you sure you want to logout?', [
+    const isGuest = user?.isGuest;
+    Alert.alert(
+      isGuest ? 'Exit Guest Mode' : 'Logout',
+      isGuest
+        ? 'Your tasks will remain saved on this device.'
+        : 'Are you sure you want to logout?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: isGuest ? 'Exit' : 'Logout', style: 'destructive', onPress: logout },
+      ]
+    );
+  };
+
+  const handlePin = useCallback(async (id, currentPinned) => {
+    try { await toggleTaskPin(id, currentPinned); } catch {}
+  }, [toggleTaskPin]);
+
+  const handleAddCategory = async () => {
+    const name = newCategoryName.trim();
+    if (!name) return;
+    await addCategory(name);
+    const updated = await getCategories();
+    setCategories(updated);
+    setNewCategoryName('');
+    setShowCategoryModal(false);
+  };
+
+  const handleDeleteCategory = (cat) => {
+    Alert.alert('Delete Category', `Remove "${cat}"? Tasks won't be deleted.`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Logout', style: 'destructive', onPress: logout },
+      {
+        text: 'Delete', style: 'destructive', onPress: async () => {
+          await removeCategory(cat);
+          setCategories(await getCategories());
+          if (filter === cat) setFilter('All');
+        },
+      },
     ]);
   };
 
@@ -110,9 +175,10 @@ const HomeScreen = ({ navigation }) => {
         onToggle={handleToggle}
         onPress={handlePress}
         onDelete={handleDelete}
+        onPin={handlePin}
       />
     ),
-    [handleToggle, handlePress, handleDelete]
+    [handleToggle, handlePress, handleDelete, handlePin]
   );
 
   const keyExtractor = useCallback((item) => item.id, []);
@@ -123,7 +189,7 @@ const HomeScreen = ({ navigation }) => {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <Text style={styles.greeting}>
-            Hello, {user?.displayName?.split(' ')[0] || 'there'} 👋
+            Hello, {user?.isGuest ? 'Guest' : (user?.displayName?.split(' ')[0] || 'there')} 👋
           </Text>
           <Text style={styles.subtitle}>
             {stats.completed}/{stats.total} tasks completed
@@ -131,10 +197,20 @@ const HomeScreen = ({ navigation }) => {
         </View>
 
         <View style={styles.headerRight}>
+          {/* Guest badge */}
+          {user?.isGuest && (
+            <View style={styles.guestBadge}>
+              <Ionicons name="person-outline" size={11} color={colors.warning} />
+              <Text style={styles.guestBadgeText}>Guest</Text>
+            </View>
+          )}
+
           {/* Version badge */}
-          <View style={styles.versionBadge}>
-            <Text style={styles.versionText}>{DISPLAY_VERSION}</Text>
-          </View>
+          {!user?.isGuest && (
+            <View style={styles.versionBadge}>
+              <Text style={styles.versionText}>{DISPLAY_VERSION}</Text>
+            </View>
+          )}
 
           {/* Dark mode toggle */}
           <TouchableOpacity style={styles.iconBtn} onPress={toggleTheme}>
@@ -170,17 +246,42 @@ const HomeScreen = ({ navigation }) => {
       )}
 
       {/* Filter tabs */}
-      <View style={styles.filterRow}>
-        {FILTERS.map((f) => (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filterRow}
+      >
+        {SMART_FILTERS.map((f) => (
           <TouchableOpacity
             key={f}
             style={[styles.filterTab, filter === f && styles.filterTabActive]}
             onPress={() => setFilter(f)}
           >
+            {f === 'Pinned' && (
+              <Ionicons name="bookmark" size={11} color={filter === f ? '#fff' : colors.textSecondary} style={{ marginRight: 2 }} />
+            )}
             <Text style={[styles.filterText, filter === f && styles.filterTextActive]}>{f}</Text>
           </TouchableOpacity>
         ))}
-      </View>
+
+        {/* User-created categories */}
+        {categories.map((cat) => (
+          <TouchableOpacity
+            key={cat}
+            style={[styles.filterTab, styles.filterTabCategory, filter === cat && styles.filterTabActive]}
+            onPress={() => setFilter(cat)}
+            onLongPress={() => handleDeleteCategory(cat)}
+          >
+            <Ionicons name="folder-outline" size={11} color={filter === cat ? '#fff' : colors.textSecondary} style={{ marginRight: 2 }} />
+            <Text style={[styles.filterText, filter === cat && styles.filterTextActive]}>{cat}</Text>
+          </TouchableOpacity>
+        ))}
+
+        {/* Add category button */}
+        <TouchableOpacity style={styles.addCatBtn} onPress={() => setShowCategoryModal(true)}>
+          <Ionicons name="add" size={18} color={colors.primary} />
+        </TouchableOpacity>
+      </ScrollView>
     </View>
   );
 
@@ -216,6 +317,33 @@ const HomeScreen = ({ navigation }) => {
       >
         <Ionicons name="add" size={28} color="#FFFFFF" />
       </TouchableOpacity>
+
+      {/* Add Category Modal */}
+      <Modal visible={showCategoryModal} transparent animationType="fade" onRequestClose={() => setShowCategoryModal(false)}>
+        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowCategoryModal(false)}>
+          <TouchableOpacity style={styles.modalCard} activeOpacity={1}>
+            <Text style={styles.modalTitle}>New Category</Text>
+            <TextInput
+              style={styles.modalInput}
+              value={newCategoryName}
+              onChangeText={setNewCategoryName}
+              placeholder="e.g. Work, Personal, Shopping"
+              placeholderTextColor={colors.textTertiary}
+              autoFocus
+              onSubmitEditing={handleAddCategory}
+              returnKeyType="done"
+            />
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.modalCancelBtn} onPress={() => { setShowCategoryModal(false); setNewCategoryName(''); }}>
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.modalAddBtn} onPress={handleAddCategory}>
+                <Text style={styles.modalAddText}>Add</Text>
+              </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -254,6 +382,23 @@ const makeStyles = (colors) => StyleSheet.create({
     fontSize: FONTS.sizes.sm,
     color: colors.textSecondary,
     marginTop: 2,
+  },
+  guestBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: 4,
+    borderRadius: 8,
+    backgroundColor: '#FEF3C7',
+    borderWidth: 1,
+    borderColor: '#F59E0B44',
+  },
+  guestBadgeText: {
+    fontSize: FONTS.sizes.xs,
+    fontWeight: '700',
+    color: '#F59E0B',
+    letterSpacing: 0.5,
   },
   versionBadge: {
     paddingHorizontal: SPACING.sm,
@@ -310,10 +455,13 @@ const makeStyles = (colors) => StyleSheet.create({
   filterRow: {
     flexDirection: 'row',
     paddingHorizontal: SPACING.md,
-    marginBottom: SPACING.md,
+    paddingBottom: SPACING.md,
     gap: SPACING.sm,
+    alignItems: 'center',
   },
   filterTab: {
+    flexDirection: 'row',
+    alignItems: 'center',
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.xs + 2,
     borderRadius: 20,
@@ -321,9 +469,13 @@ const makeStyles = (colors) => StyleSheet.create({
     borderWidth: 1.5,
     borderColor: colors.border,
   },
+  filterTabCategory: {
+    borderStyle: 'dashed',
+  },
   filterTabActive: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
+    borderStyle: 'solid',
   },
   filterText: {
     fontSize: FONTS.sizes.sm,
@@ -331,6 +483,73 @@ const makeStyles = (colors) => StyleSheet.create({
     color: colors.textSecondary,
   },
   filterTextActive: {
+    color: '#FFFFFF',
+  },
+  addCatBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: colors.primary + '55',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: SPACING.lg,
+  },
+  modalCard: {
+    width: '100%',
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    padding: SPACING.lg,
+    gap: SPACING.md,
+  },
+  modalTitle: {
+    fontSize: FONTS.sizes.md,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  modalInput: {
+    backgroundColor: colors.background,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    fontSize: FONTS.sizes.base,
+    color: colors.textPrimary,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: SPACING.sm,
+  },
+  modalCancelBtn: {
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
+  modalCancelText: {
+    fontSize: FONTS.sizes.sm,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  modalAddBtn: {
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.sm,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+  },
+  modalAddText: {
+    fontSize: FONTS.sizes.sm,
+    fontWeight: '700',
     color: '#FFFFFF',
   },
   fab: {

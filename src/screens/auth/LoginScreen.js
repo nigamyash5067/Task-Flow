@@ -3,7 +3,6 @@ import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
   TouchableOpacity,
   Alert,
   KeyboardAvoidingView,
@@ -26,7 +25,7 @@ const WEB_CLIENT_ID = '94928985789-3mvgaobv8u71g8jcsag3ehe17dokitoa.apps.googleu
 GoogleSignin.configure({ webClientId: WEB_CLIENT_ID, offlineAccess: false });
 
 const LoginScreen = ({ navigation }) => {
-  const { login, loginWithGoogle } = useAuth();
+  const { login, loginWithGoogle, continueAsGuest } = useAuth();
   const { colors } = useTheme();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -100,74 +99,75 @@ const LoginScreen = ({ navigation }) => {
 
   return (
     <SafeAreaView style={styles.safe}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          showsVerticalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Header */}
-          <View style={styles.header}>
-            <View style={styles.logoWrapper}>
-              <Ionicons name="checkmark-done" size={36} color="#FFFFFF" />
-            </View>
-            <Text style={styles.appName}>TaskFlow</Text>
-            <Text style={styles.tagline}>Stay organized, stay ahead</Text>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.container}>
+        {/* Header */}
+        <View style={styles.header}>
+          <View style={styles.logoWrapper}>
+            <Ionicons name="checkmark-done" size={28} color="#FFFFFF" />
+          </View>
+          <Text style={styles.appName}>TaskFlow</Text>
+          <Text style={styles.tagline}>Stay organized, stay ahead</Text>
+        </View>
+
+        {/* Card */}
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Welcome back</Text>
+          <Text style={styles.cardSubtitle}>Sign in to continue</Text>
+
+          <InputField
+            label="Email"
+            placeholder="you@example.com"
+            value={email}
+            onChangeText={(t) => { setEmail(t); setErrors((e) => ({ ...e, email: '' })); }}
+            keyboardType="email-address"
+            icon="mail-outline"
+            error={errors.email}
+          />
+          <InputField
+            label="Password"
+            placeholder="Your password"
+            value={password}
+            onChangeText={(t) => { setPassword(t); setErrors((e) => ({ ...e, password: '' })); }}
+            secureTextEntry
+            icon="lock-closed-outline"
+            error={errors.password}
+          />
+
+          <CustomButton title="Sign In" onPress={handleLogin} loading={loading} style={styles.signInBtn} />
+
+          <View style={styles.dividerRow}>
+            <View style={styles.divider} />
+            <Text style={styles.dividerText}>or continue with</Text>
+            <View style={styles.divider} />
           </View>
 
-          {/* Card */}
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Welcome back</Text>
-            <Text style={styles.cardSubtitle}>Sign in to continue</Text>
+          <TouchableOpacity
+            style={[styles.googleBtn, googleLoading && styles.googleBtnDisabled]}
+            onPress={handleGoogleSignIn}
+            disabled={googleLoading}
+            activeOpacity={0.75}
+          >
+            <Ionicons name="logo-google" size={18} color="#DB4437" />
+            <Text style={styles.googleText}>
+              {googleLoading ? 'Signing in...' : 'Continue with Google'}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
-            <InputField
-              label="Email"
-              placeholder="you@example.com"
-              value={email}
-              onChangeText={(t) => { setEmail(t); setErrors((e) => ({ ...e, email: '' })); }}
-              keyboardType="email-address"
-              icon="mail-outline"
-              error={errors.email}
-            />
-            <InputField
-              label="Password"
-              placeholder="Your password"
-              value={password}
-              onChangeText={(t) => { setPassword(t); setErrors((e) => ({ ...e, password: '' })); }}
-              secureTextEntry
-              icon="lock-closed-outline"
-              error={errors.password}
-            />
+        {/* Bottom actions */}
+        <View style={styles.bottom}>
+          <TouchableOpacity style={styles.guestBtn} onPress={continueAsGuest} activeOpacity={0.7}>
+            <Ionicons name="person-outline" size={14} color={colors.textSecondary} />
+            <Text style={styles.guestText}>Continue as Guest</Text>
+          </TouchableOpacity>
 
-            <CustomButton title="Sign In" onPress={handleLogin} loading={loading} style={styles.signInBtn} />
-
-            <View style={styles.dividerRow}>
-              <View style={styles.divider} />
-              <Text style={styles.dividerText}>or continue with</Text>
-              <View style={styles.divider} />
-            </View>
-
-            <TouchableOpacity
-              style={[styles.googleBtn, googleLoading && styles.googleBtnDisabled]}
-              onPress={handleGoogleSignIn}
-              disabled={googleLoading}
-              activeOpacity={0.75}
-            >
-              <Ionicons name="logo-google" size={20} color="#DB4437" />
-              <Text style={styles.googleText}>
-                {googleLoading ? 'Signing in...' : 'Continue with Google'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Footer */}
           <View style={styles.footer}>
             <Text style={styles.footerText}>Don't have an account? </Text>
             <TouchableOpacity onPress={() => navigation.navigate('SignUp')}>
               <Text style={styles.footerLink}>Sign Up</Text>
             </TouchableOpacity>
           </View>
-        </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -178,61 +178,60 @@ const makeStyles = (colors) => StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  scroll: {
-    flexGrow: 1,
+  container: {
+    flex: 1,
     paddingHorizontal: SPACING.md,
-    paddingBottom: SPACING.xl,
+    justifyContent: 'center',
+    gap: SPACING.md,
   },
   header: {
     alignItems: 'center',
-    paddingTop: SPACING.xxl,
-    paddingBottom: SPACING.xl,
+    gap: SPACING.xs,
   },
   logoWrapper: {
-    width: 80,
-    height: 80,
-    borderRadius: 24,
+    width: 60,
+    height: 60,
+    borderRadius: 18,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: SPACING.md,
+    marginBottom: SPACING.xs,
     shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35,
-    shadowRadius: 16,
-    elevation: 8,
+    shadowRadius: 12,
+    elevation: 6,
   },
   appName: {
-    fontSize: FONTS.sizes.xxl,
+    fontSize: FONTS.sizes.xl,
     fontWeight: '800',
     color: colors.textPrimary,
     letterSpacing: -0.5,
   },
   tagline: {
-    fontSize: FONTS.sizes.sm,
+    fontSize: FONTS.sizes.xs,
     color: colors.textSecondary,
-    marginTop: SPACING.xs,
   },
   card: {
     backgroundColor: colors.card,
-    borderRadius: 24,
-    padding: SPACING.lg,
+    borderRadius: 20,
+    padding: SPACING.md,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.06,
-    shadowRadius: 20,
+    shadowRadius: 16,
     elevation: 4,
   },
   cardTitle: {
-    fontSize: FONTS.sizes.xl,
+    fontSize: FONTS.sizes.lg,
     fontWeight: '800',
     color: colors.textPrimary,
-    marginBottom: SPACING.xs,
+    marginBottom: 2,
   },
   cardSubtitle: {
-    fontSize: FONTS.sizes.sm,
+    fontSize: FONTS.sizes.xs,
     color: colors.textSecondary,
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.sm,
   },
   signInBtn: {
     marginTop: SPACING.xs,
@@ -240,7 +239,7 @@ const makeStyles = (colors) => StyleSheet.create({
   dividerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginVertical: SPACING.md,
+    marginVertical: SPACING.sm,
     gap: SPACING.sm,
   },
   divider: {
@@ -258,8 +257,8 @@ const makeStyles = (colors) => StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: SPACING.sm,
-    height: 52,
-    borderRadius: 14,
+    height: 46,
+    borderRadius: 12,
     borderWidth: 1.5,
     borderColor: colors.border,
     backgroundColor: colors.white,
@@ -268,15 +267,35 @@ const makeStyles = (colors) => StyleSheet.create({
     opacity: 0.5,
   },
   googleText: {
-    fontSize: FONTS.sizes.base,
+    fontSize: FONTS.sizes.sm,
     fontWeight: '600',
     color: colors.textPrimary,
+  },
+  bottom: {
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  guestBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.sm,
+    width: '100%',
+    paddingVertical: SPACING.sm,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderStyle: 'dashed',
+  },
+  guestText: {
+    fontSize: FONTS.sizes.sm,
+    fontWeight: '600',
+    color: colors.textSecondary,
   },
   footer: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    marginTop: SPACING.lg,
   },
   footerText: {
     fontSize: FONTS.sizes.sm,
