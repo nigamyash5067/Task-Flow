@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { scheduleReminders, cancelReminders } from './notificationService';
+import { encryptTask, decryptTask } from './encryptionService';
 
 const STORAGE_KEY = 'local_tasks';
 
@@ -15,7 +16,7 @@ const loadTasks = async () => {
     const tasks = JSON.parse(raw);
     // Convert ISO strings back to Date objects (same as Firestore does)
     return tasks.map((t) => ({
-      ...t,
+      ...decryptTask(t),
       createdAt: new Date(t.createdAt),
       dueDate: t.dueDate ? new Date(t.dueDate) : null,
     }));
@@ -25,9 +26,9 @@ const loadTasks = async () => {
 };
 
 const saveTasks = async (tasks) => {
-  // Store dates as ISO strings
+  // Encrypt sensitive fields then store dates as ISO strings
   const serialized = tasks.map((t) => ({
-    ...t,
+    ...encryptTask(t),
     createdAt: t.createdAt instanceof Date ? t.createdAt.toISOString() : t.createdAt,
     dueDate: t.dueDate instanceof Date ? t.dueDate.toISOString() : t.dueDate,
   }));

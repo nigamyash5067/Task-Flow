@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import HomeScreen from '../screens/app/HomeScreen';
 import AddTaskScreen from '../screens/app/AddTaskScreen';
 import TaskDetailScreen from '../screens/app/TaskDetailScreen';
+import SecurityScreen from '../screens/app/SecurityScreen';
 import { COLORS } from '../utils/constants';
 
 const Stack = createNativeStackNavigator();
@@ -20,6 +21,7 @@ const AppNavigator = () => (
     <Stack.Screen name="Home" component={HomeScreen} options={{ headerShown: false }} />
     <Stack.Screen name="AddTask" component={AddTaskScreen} options={{ title: 'New Task', presentation: 'modal' }} />
     <Stack.Screen name="TaskDetail" component={TaskDetailScreen} options={{ title: 'Task Details' }} />
+    <Stack.Screen name="Security" component={SecurityScreen} options={{ title: 'Encryption & Security' }} />
   </Stack.Navigator>
 );
 

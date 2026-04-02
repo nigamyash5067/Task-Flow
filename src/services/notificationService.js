@@ -37,9 +37,8 @@ const REMINDER_LABELS = {
 export const scheduleReminder = async (taskId, taskTitle, dueDateTime, reminderMinutes) => {
   try {
     const fireAt = new Date(dueDateTime.getTime() - reminderMinutes * 60 * 1000);
-    const secondsUntilFire = Math.floor((fireAt.getTime() - Date.now()) / 1000);
 
-    if (secondsUntilFire <= 0) return null; // already in the past
+    if (fireAt.getTime() <= Date.now()) return null; // already in the past
 
     const body = reminderMinutes === 0
       ? `"${taskTitle}" is due now`
@@ -53,7 +52,8 @@ export const scheduleReminder = async (taskId, taskTitle, dueDateTime, reminderM
         data: { taskId },
       },
       trigger: {
-        seconds: secondsUntilFire,
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: fireAt,
         channelId: 'task-reminders',
       },
     });

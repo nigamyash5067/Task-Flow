@@ -1,6 +1,9 @@
-// App version — update this when releasing a new version (1.0.0 = V.1, 2.0.0 = V.2)
-export const APP_VERSION = '1.0.0';
-export const DISPLAY_VERSION = `V.${APP_VERSION.split('.')[0]}`;
+import Constants from 'expo-constants';
+
+// Single source of truth: update version only in app.json
+// "1.0.0" → R.V.1 | "2.0.0" → R.V.2 | "3.0.0" → R.V.3
+export const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
+export const DISPLAY_VERSION = `R.V.${APP_VERSION.split('.')[0]}`;
 
 export const COLORS = {
   primary: '#5B4FCF',

@@ -5,7 +5,7 @@ import { useTheme } from '../context/ThemeContext';
 import { PRIORITY_COLORS, SPACING, FONTS } from '../utils/constants';
 import { format } from 'date-fns';
 
-const TaskCard = React.memo(({ task, onToggle, onPress, onDelete, onPin }) => {
+const TaskCard = React.memo(({ task, onToggle, onPress, onDelete, onPin, drag, isActive }) => {
   const { colors } = useTheme();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const priorityStyle = PRIORITY_COLORS[task.priority] || PRIORITY_COLORS.Medium;
@@ -16,7 +16,7 @@ const TaskCard = React.memo(({ task, onToggle, onPress, onDelete, onPin }) => {
   const handlePin = useCallback(() => onPin?.(task.id, task.pinned), [task.id, task.pinned, onPin]);
 
   return (
-    <TouchableOpacity style={[styles.card, task.pinned && styles.cardPinned]} onPress={handlePress} activeOpacity={0.75}>
+    <TouchableOpacity style={[styles.card, task.pinned && styles.cardPinned, isActive && styles.cardDragging]} onPress={handlePress} activeOpacity={0.75}>
       <View style={styles.row}>
         <TouchableOpacity
           style={[styles.checkbox, task.completed && styles.checkboxChecked]}
@@ -80,6 +80,14 @@ const TaskCard = React.memo(({ task, onToggle, onPress, onDelete, onPin }) => {
             )}
           </View>
         </View>
+        <TouchableOpacity
+          onLongPress={drag}
+          delayLongPress={150}
+          style={styles.dragHandle}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Ionicons name="reorder-three-outline" size={22} color={colors.textTertiary} />
+        </TouchableOpacity>
       </View>
     </TouchableOpacity>
   );
@@ -112,6 +120,15 @@ const makeStyles = (colors) => StyleSheet.create({
   },
   cardPinned: {
     borderLeftColor: colors.primary,
+  },
+  cardDragging: {
+    shadowOpacity: 0.18,
+    elevation: 8,
+    opacity: 0.95,
+  },
+  dragHandle: {
+    paddingLeft: SPACING.xs,
+    justifyContent: 'center',
   },
   row: {
     flexDirection: 'row',

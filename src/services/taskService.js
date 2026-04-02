@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '../config/firebase';
 import { scheduleReminders, cancelReminders } from './notificationService';
+import { encryptTask, decryptTask } from './encryptionService';
 
 const TASKS_COLLECTION = 'tasks';
 
@@ -26,7 +27,7 @@ export const subscribeToTasks = (userId, callback) => {
   return onSnapshot(q, (snapshot) => {
     const tasks = snapshot.docs.map((doc) => ({
       id: doc.id,
-      ...doc.data(),
+      ...decryptTask(doc.data()),
       createdAt: doc.data().createdAt?.toDate() || new Date(),
       dueDate: doc.data().dueDate?.toDate() || null,
     }));
@@ -49,11 +50,16 @@ export const createTask = async (userId, taskData) => {
     }
   }
 
-  const docRef = await addDoc(collection(db, TASKS_COLLECTION), {
+  const enc = encryptTask({
     title: taskData.title,
     description: taskData.description || '',
-    priority: taskData.priority || 'Medium',
     category: taskData.category ?? null,
+  });
+  const docRef = await addDoc(collection(db, TASKS_COLLECTION), {
+    title: enc.title,
+    description: enc.description,
+    priority: taskData.priority || 'Medium',
+    category: enc.category,
     userId,
     completed: false,
     pinned: false,
@@ -70,7 +76,9 @@ export const updateTask = async (taskId, updates) => {
 
   // Cancel existing notifications (support both old singular and new array format)
   const snap = await getDoc(taskRef);
-  const existing = snap.data();
+  const existingRaw = snap.data();
+  // Decrypt so existing.title is plaintext — needed for scheduleReminders
+  const existing = existingRaw ? decryptTask(existingRaw) : null;
   const oldIds = existing?.notificationIds?.length
     ? existing.notificationIds
     : existing?.notificationId ? [existing.notificationId] : [];
@@ -91,11 +99,16 @@ export const updateTask = async (taskId, updates) => {
     }
   }
 
-  await updateDoc(taskRef, {
+  const enc = encryptTask({
     title: updates.title,
     description: updates.description ?? '',
-    priority: updates.priority || 'Medium',
     category: updates.category ?? null,
+  });
+  await updateDoc(taskRef, {
+    title: enc.title,
+    description: enc.description,
+    priority: updates.priority || 'Medium',
+    category: enc.category,
     completed: updates.completed ?? false,
     pinned: updates.pinned ?? false,
     dueDate: updates.dueDate || null,
