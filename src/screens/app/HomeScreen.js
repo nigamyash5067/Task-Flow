@@ -65,7 +65,7 @@ const DraggableTab = React.memo(({
       .onUpdate((e) => {
         'worklet';
         dragTranslateX.value = e.translationX + swapOffsetSV.value;
-        runOnJS(onDragUpdate)(e.translationX);
+        runOnJS(onDragUpdate)(e.translationX, e.absoluteX);
       })
       .onEnd(() => {
         'worklet';
@@ -155,6 +155,12 @@ const HomeScreen = ({ navigation }) => {
   const swapOffsetSV = useSharedValue(0);      // accumulates position deltas from swaps
   const tabLayoutsRef = useRef({});            // { [index]: { x, width } }
   const dragCurrentIndexRef = useRef(-1);      // dragged tab's current index (JS thread)
+  const scrollViewRef = useRef(null);
+  const scrollViewWidthRef = useRef(0);
+  const scrollContentWidthRef = useRef(0);
+  const scrollOffsetRef = useRef(0);
+  const autoScrollRef = useRef(null);          // setInterval ID
+  const autoScrollSpeedRef = useRef(0);        // current scroll direction/speed
 
   useAppUpdates();
 
@@ -320,6 +326,32 @@ const HomeScreen = ({ navigation }) => {
     tabLayoutsRef.current[index] = layout;
   }, []);
 
+  const EDGE_ZONE = 60;
+  const SCROLL_SPEED = 6;
+
+  const stopAutoScroll = useCallback(() => {
+    if (autoScrollRef.current) {
+      clearInterval(autoScrollRef.current);
+      autoScrollRef.current = null;
+      autoScrollSpeedRef.current = 0;
+    }
+  }, []);
+
+  const startAutoScroll = useCallback((speed) => {
+    if (autoScrollSpeedRef.current === speed) return;
+    stopAutoScroll();
+    autoScrollSpeedRef.current = speed;
+    autoScrollRef.current = setInterval(() => {
+      const maxOffset = Math.max(0, scrollContentWidthRef.current - scrollViewWidthRef.current);
+      const next = Math.max(0, Math.min(maxOffset, scrollOffsetRef.current + speed));
+      if (next === scrollOffsetRef.current) return;
+      const delta = next - scrollOffsetRef.current;
+      scrollOffsetRef.current = next;
+      scrollViewRef.current?.scrollTo({ x: next, animated: false });
+      swapOffsetSV.value += delta;
+    }, 16);
+  }, [stopAutoScroll]);
+
   const handleDragStart = useCallback((index) => {
     setIsDragging(true);
     dragCurrentIndexRef.current = index;
@@ -361,30 +393,41 @@ const HomeScreen = ({ navigation }) => {
     });
   }, []);
 
-  const handleDragUpdate = useCallback((translationX) => {
+  const handleDragUpdate = useCallback((translationX, absoluteX) => {
     const currentIndex = dragCurrentIndexRef.current;
     if (currentIndex < 0) return;
     const layouts = tabLayoutsRef.current;
     const from = layouts[currentIndex];
     if (!from) return;
 
+    // ── Auto-scroll when finger is near left/right edge ──
+    const svWidth = scrollViewWidthRef.current;
+    if (svWidth > 0) {
+      if (absoluteX < EDGE_ZONE) {
+        startAutoScroll(-SCROLL_SPEED);
+      } else if (absoluteX > svWidth - EDGE_ZONE) {
+        startAutoScroll(SCROLL_SPEED);
+      } else {
+        stopAutoScroll();
+      }
+    }
+
+    // ── Swap detection ──
     const adjusted = translationX + swapOffsetSV.value;
     const draggedCenter = from.x + from.width / 2 + adjusted;
 
-    // Check right neighbour
     const right = layouts[currentIndex + 1];
     if (right && draggedCenter > right.x + right.width / 2) {
       swapTabs(currentIndex, currentIndex + 1);
       return;
     }
-    // Check left neighbour
     if (currentIndex > 0) {
       const left = layouts[currentIndex - 1];
       if (left && draggedCenter < left.x + left.width / 2) {
         swapTabs(currentIndex, currentIndex - 1);
       }
     }
-  }, [swapTabs]);
+  }, [swapTabs, startAutoScroll, stopAutoScroll]);
 
   const handleCategoryDragEnd = useCallback(() => {
     // Use setter form so we don't need allTabs in deps
@@ -395,9 +438,10 @@ const HomeScreen = ({ navigation }) => {
   }, []);
 
   const handleDragFinalize = useCallback(() => {
+    stopAutoScroll();
     setIsDragging(false);
     dragCurrentIndexRef.current = -1;
-  }, []);
+  }, [stopAutoScroll]);
 
   const handleAddCategory = async () => {
     const name = newCategoryName.trim();
@@ -492,7 +536,7 @@ const HomeScreen = ({ navigation }) => {
               <Ionicons name={isDark ? 'sunny-outline' : 'moon-outline'} size={20} color={colors.textSecondary} />
             </TouchableOpacity>
             <View style={styles.logoutWrapper}>
-              {!user?.isGuest && <Text style={styles.versionLabel}>{DISPLAY_VERSION}</Text>}
+              <Text style={styles.versionLabel}>{DISPLAY_VERSION}</Text>
               <TouchableOpacity style={styles.iconBtn} onPress={handleLogout}>
                 <Ionicons name="log-out-outline" size={22} color={colors.textSecondary} />
               </TouchableOpacity>
@@ -513,10 +557,15 @@ const HomeScreen = ({ navigation }) => {
         {/* Filter tabs — long-press any tab to drag and reorder */}
         <View style={styles.filterRowWrapper}>
           <ScrollView
+            ref={scrollViewRef}
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.filterRow}
             scrollEnabled={!isDragging}
+            onLayout={(e) => { scrollViewWidthRef.current = e.nativeEvent.layout.width; }}
+            onContentSizeChange={(w) => { scrollContentWidthRef.current = w; }}
+            onScroll={(e) => { scrollOffsetRef.current = e.nativeEvent.contentOffset.x; }}
+            scrollEventThrottle={16}
           >
             {allTabs.map((item, index) => (
               <DraggableTab
