@@ -12,7 +12,7 @@ import {
   ScrollView,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import DraggableFlatList, { ScaleDecorator } from 'react-native-draggable-flatlist';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -136,6 +136,7 @@ const HomeScreen = ({ navigation }) => {
   const { user, logout } = useAuth();
   const { colors, isDark, toggleTheme } = useTheme();
   const { keyVersion } = useEncryption();
+  const insets = useSafeAreaInsets();
   const { subscribeToTasks, toggleTaskComplete, deleteTask, toggleTaskPin } = useTaskService();
   const [tasks, setTasks] = useState([]);
   const [filter, setFilter] = useState('All');
@@ -617,7 +618,7 @@ const HomeScreen = ({ navigation }) => {
 
       {/* FAB */}
       <TouchableOpacity
-        style={styles.fab}
+        style={[styles.fab, { bottom: SPACING.xl + insets.bottom }]}
         onPress={() => navigation.navigate('AddTask')}
         activeOpacity={0.85}
       >
